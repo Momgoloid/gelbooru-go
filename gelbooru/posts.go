@@ -11,17 +11,27 @@ import (
 )
 
 var (
-	ErrNonPositivePostID = errors.New("post id can't be less than or equal to zero")
-	ErrNonPositiveLimit = errors.New("limit can't be less than or equal to zero")
-	ErrNonPositivePageNumber = errors.New("page number can't be less than or equal to zero")
-	ErrUnknownRating = errors.New("unknown rating was given")
-	ErrUnknownSortingType = errors.New("unknown sorting type was given")
-	ErrUnknownFilteringType = errors.New("unknown filtering type was given")
-	ErrUnknownOperation = errors.New("unknown operator was given")
-	ErrNonPositiveParentPostID = errors.New("parent post id can't be less than or equal to zero")
-	ErrSortByWasNotCalled = errors.New("sort by was not called")
+	ErrNonPositivePostID          = errors.New("post id can't be less than or equal to zero")
+	ErrNonPositiveLimit           = errors.New("limit can't be less than or equal to zero")
+	ErrLimitTooHigh               = errors.New("limit can't be greater than 1000")
+	ErrNonPositivePageNumber      = errors.New("page number can't be less than or equal to zero")
+	ErrNonPositiveChangeID        = errors.New("change id can't be less than or equal to zero")
+	ErrNonPositiveLastID          = errors.New("last id can't be less than or equal to zero")
+	ErrUnknownRating              = errors.New("unknown rating was given")
+	ErrUnknownSortingType         = errors.New("unknown sorting type was given")
+	ErrUnknownFilteringType       = errors.New("unknown filtering type was given")
+	ErrUnknownOperation           = errors.New("unknown operator was given")
+	ErrNonPositiveParentPostID    = errors.New("parent post id can't be less than or equal to zero")
+	ErrSortByWasNotCalled         = errors.New("sort by was not called")
 	ErrSortByWasCalledTwiceOrMore = errors.New("sort by was called twice or more")
-	ErrTwoSortingOrders = errors.New("both sorting orders was used")
+	ErrTwoSortingOrders           = errors.New("both sorting orders was used")
+	ErrRandomSeedOutOfRange       = errors.New("random seed must be between 0 and 10000")
+)
+
+const (
+	// MaxLimit is Gelbooru's documented maximum value for list endpoints.
+	MaxLimit      = 1000
+	maxRandomSeed = 10000
 )
 
 // PostsRequestBuilder is a builder for creating and executing API requests for posts
@@ -36,6 +46,9 @@ type PostsOptions struct {
 	PostID              int
 	Limit               int
 	PageNumber          int
+	ChangeID            int
+	Deleted             bool
+	LastID              int
 	Tags                []string
 	BlackList           []string
 	FilterAI            bool
@@ -45,6 +58,9 @@ type PostsOptions struct {
 	DoSort              bool
 	SortableType        SortableType
 	SortingOrder        string
+	RandomSort          bool
+	RandomSeed          int
+	HasRandomSeed       bool
 }
 
 // PostID sets the specific post ID to retrieve
@@ -66,6 +82,11 @@ func (b *PostsRequestBuilder) Limit(limit int) *PostsRequestBuilder {
 		return b
 	}
 
+	if limit > MaxLimit {
+		b.errors = append(b.errors, ErrLimitTooHigh)
+		return b
+	}
+
 	b.options.Limit = limit
 	return b
 }
@@ -78,6 +99,34 @@ func (b *PostsRequestBuilder) PageNumber(pageNumber int) *PostsRequestBuilder {
 	}
 
 	b.options.PageNumber = pageNumber
+	return b
+}
+
+// ChangeID returns posts changed at the given Gelbooru change ID.
+func (b *PostsRequestBuilder) ChangeID(changeID int) *PostsRequestBuilder {
+	if changeID <= 0 {
+		b.errors = append(b.errors, ErrNonPositiveChangeID)
+		return b
+	}
+
+	b.options.ChangeID = changeID
+	return b
+}
+
+// Deleted includes deleted posts in the request using Gelbooru's deleted=show parameter.
+func (b *PostsRequestBuilder) Deleted() *PostsRequestBuilder {
+	b.options.Deleted = true
+	return b
+}
+
+// LastID returns deleted image records with an ID greater than lastID.
+func (b *PostsRequestBuilder) LastID(lastID int) *PostsRequestBuilder {
+	if lastID <= 0 {
+		b.errors = append(b.errors, ErrNonPositiveLastID)
+		return b
+	}
+
+	b.options.LastID = lastID
 	return b
 }
 
@@ -150,7 +199,7 @@ func (b *PostsRequestBuilder) Where(ft FilterType, op Operator, arg int) *PostsR
 // SortBy specifies the field to sort the results by
 // Must be called before Asc() or Desc(). Defaults to descending order if neither is called
 func (b *PostsRequestBuilder) SortBy(sortableType SortableType) *PostsRequestBuilder {
-	if b.options.DoSort {
+	if b.options.DoSort || b.options.RandomSort {
 		b.errors = append(b.errors, ErrSortByWasCalledTwiceOrMore)
 		return b
 	}
@@ -162,6 +211,35 @@ func (b *PostsRequestBuilder) SortBy(sortableType SortableType) *PostsRequestBui
 
 	b.options.DoSort = true
 	b.options.SortableType = sortableType
+	return b
+}
+
+// SortRandom sorts results randomly.
+func (b *PostsRequestBuilder) SortRandom() *PostsRequestBuilder {
+	if b.options.DoSort || b.options.RandomSort {
+		b.errors = append(b.errors, ErrSortByWasCalledTwiceOrMore)
+		return b
+	}
+
+	b.options.RandomSort = true
+	return b
+}
+
+// SortRandomSeed sorts results randomly with a stable seed from 0 to 10000.
+func (b *PostsRequestBuilder) SortRandomSeed(seed int) *PostsRequestBuilder {
+	if seed < 0 || seed > maxRandomSeed {
+		b.errors = append(b.errors, ErrRandomSeedOutOfRange)
+		return b
+	}
+
+	if b.options.DoSort || b.options.RandomSort {
+		b.errors = append(b.errors, ErrSortByWasCalledTwiceOrMore)
+		return b
+	}
+
+	b.options.RandomSort = true
+	b.options.RandomSeed = seed
+	b.options.HasRandomSeed = true
 	return b
 }
 
@@ -202,7 +280,7 @@ func (b *PostsRequestBuilder) Desc() *PostsRequestBuilder {
 func (b *PostsRequestBuilder) Find() (Posts, error) {
 	if len(b.errors) != 0 {
 		err := errors.Join(b.errors...)
-		return Posts{}, fmt.Errorf("invalid arguments: %v", err)
+		return Posts{}, fmt.Errorf("invalid arguments: %w", err)
 	}
 
 	url, err := b.buildURL()
@@ -256,6 +334,20 @@ func (b *PostsRequestBuilder) addOptions(q *url.Values) {
 		q.Set("pid", pageNumber)
 	}
 
+	changeID := strconv.Itoa(b.options.ChangeID)
+	if changeID != "0" {
+		q.Set("cid", changeID)
+	}
+
+	if b.options.Deleted {
+		q.Set("deleted", "show")
+	}
+
+	lastID := strconv.Itoa(b.options.LastID)
+	if lastID != "0" {
+		q.Set("last_id", lastID)
+	}
+
 	tags := b.convertTags()
 	q.Set("tags", tags)
 
@@ -301,6 +393,14 @@ func (b *PostsRequestBuilder) convertTags() string {
 			sb.WriteString(fmt.Sprintf("sort:%s:%s ", b.options.SortableType, b.options.SortingOrder))
 		} else {
 			sb.WriteString(fmt.Sprintf("sort:%s:desc ", b.options.SortableType))
+		}
+	}
+
+	if b.options.RandomSort {
+		if b.options.HasRandomSeed {
+			sb.WriteString(fmt.Sprintf("sort:random:%d ", b.options.RandomSeed))
+		} else {
+			sb.WriteString("sort:random ")
 		}
 	}
 
