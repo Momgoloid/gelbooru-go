@@ -64,30 +64,31 @@ type Comments struct {
 type Comment struct {
 	XMLName   xml.Name  `xml:"comment"`
 	CreatedAt CreatedAt `xml:"created_at,attr"`
-	PostID    string    `xml:"post_id,attr"`
+	PostID    int       `xml:"post_id,attr"`
 	Body      string    `xml:"body,attr"`
 	Creator   string    `xml:"creator,attr"`
-	ID        string    `xml:"id,attr"`
-	CreatorID string    `xml:"creator_id,attr"`
+	ID        int       `xml:"id,attr"`
+	CreatorID int       `xml:"creator_id,attr"`
 }
 
 // Tags represents the top-level structure for a tags API response,
 // typically returned in XML format.
 type Tags struct {
-	XMLName xml.Name `xml:"tags"`
-	Type    string   `xml:"type,attr"`
-	Tag     []Tag    `xml:"tag"`
+	XMLName    xml.Name   `xml:"tags" json:"-"`
+	Attributes Attributes `json:"@attributes"`
+	Type       string     `xml:"type,attr" json:"-"`
+	Tag        []Tag      `xml:"tag" json:"tag"`
 }
 
 // Tag represents a single tag object with its associated metadata such as its type,
 // count, and name. The struct tags map the XML attributes from the API response to the fields.
 type Tag struct {
-	XMLName   xml.Name `xml:"tag"`
-	Type      int      `xml:"type,attr"`
-	Count     int      `xml:"count,attr"`
-	Name      string   `xml:"name,attr"`
-	Ambiguous bool     `xml:"ambiguous,attr"`
-	ID        int      `xml:"id,attr"`
+	XMLName   xml.Name `xml:"tag" json:"-"`
+	Type      int      `xml:"type,attr" json:"type"`
+	Count     int      `xml:"count,attr" json:"count"`
+	Name      string   `xml:"name,attr" json:"name"`
+	Ambiguous int      `xml:"ambiguous,attr" json:"ambiguous"`
+	ID        int      `xml:"id,attr" json:"id"`
 }
 
 // TagsSlice is a custom type representing a slice of strings.
@@ -99,8 +100,7 @@ type TagsSlice []string
 // It takes a space-separated string of tags from an XML attribute,
 // trims whitespace, and splits it into a slice of strings.
 func (t *TagsSlice) UnmarshalXMLAttr(attr xml.Attr) error {
-	tagsStr := strings.Trim(attr.Value, " ")
-	tags := strings.Split(tagsStr, " ")
+	tags := strings.Fields(attr.Value)
 
 	*t = TagsSlice(tags)
 	return nil
@@ -115,9 +115,7 @@ func (t *TagsSlice) UnmarshalJSON(data []byte) error {
 		return err
 	}
 
-	tagsStr = strings.TrimSpace(tagsStr)
-
-	tags := strings.Split(tagsStr, " ")
+	tags := strings.Fields(tagsStr)
 
 	*t = TagsSlice(tags)
 	return nil
