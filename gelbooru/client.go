@@ -35,17 +35,25 @@ func NewClient(id string, apiKey string) *Client {
 func (c *Client) Posts() *PostsRequestBuilder {
 	return &PostsRequestBuilder{
 		options: PostsOptions{},
-		client: c,
+		client:  c,
 	}
 }
 
-// Comments is intended to return a CommentRequestBuilder for fetching comments.
-// TODO: implement
-func (c *Client) Comments() {}
+// Comments returns a CommentsRequestBuilder for building a request to fetch comments.
+func (c *Client) Comments() *CommentsRequestBuilder {
+	return &CommentsRequestBuilder{
+		options: CommentsOptions{},
+		client:  c,
+	}
+}
 
-// Tags is intended to return a TagRequestBuilder for fetching tags.
-// TODO: implement
-func (c *Client) Tags() {}
+// Tags returns a TagsRequestBuilder for building a request to fetch tags.
+func (c *Client) Tags() *TagsRequestBuilder {
+	return &TagsRequestBuilder{
+		options: TagsOptions{},
+		client:  c,
+	}
+}
 
 // doRequest performs an HTTP GET request to the specified URL. It returns an
 // error for non-200 status codes, network issues, or problems reading the response body.
