@@ -55,6 +55,8 @@ func (c *Client) doRequest(url string) ([]byte, error) {
 		return nil, fmt.Errorf("can't do request: %v", err)
 	}
 
+	defer resp.Body.Close()
+
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("unexpected status: %s", resp.Status)
 	}
