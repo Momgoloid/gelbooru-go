@@ -71,14 +71,18 @@ type Rating string
 
 // Defines the valid content ratings.
 const (
+	General      Rating = "general"
 	Safe         Rating = "safe"
+	Sensitive    Rating = "sensitive"
 	Questionable Rating = "questionable"
 	Explicit     Rating = "explicit"
 )
 
 // ValidRatings is a set of all valid rating types for quick validation.
 var ValidRatings = map[Rating]struct{}{
+	General:      {},
 	Safe:         {},
+	Sensitive:    {},
 	Questionable: {},
 	Explicit:     {},
 }
